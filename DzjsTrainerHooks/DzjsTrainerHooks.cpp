@@ -1222,8 +1222,10 @@ void VFixGuangBoWindow(HWND hWnd)
 	}
 
 	//类属性
+	// 只清除 CS_NOCLOSE，不能 ^= 翻转：如果窗口类本来没有 CS_NOCLOSE，
+	// ^= 会把它加上，广播窗口反而变成不可关闭。
 	LONG oldWndClsLong = GetClassLong(gbWindow, GCL_STYLE);
-	oldWndClsLong ^= CS_NOCLOSE;
+	oldWndClsLong &= ~CS_NOCLOSE;
 	SetClassLong(gbWindow, GCL_STYLE, oldWndClsLong);
 
 	isGbFounded = true;

@@ -8,6 +8,11 @@
 BOOL WINAPI hkSetForegroundWindow(HWND hWnd)
 {
 	VTraceHook(L"hkSetForegroundWindow");
+	// 仿原版 JiYuTrainer：拦截远程窗口操作时，假装 SetForegroundWindow 成功。
+	// 否则极域广播窗口被 Windows 前台锁拒绝后会反复重试，任务栏按钮持续闪烁，
+	// 并不断抢走键盘焦点，表现为“点不了、打不了字”。
+	if (loaded && (blockWindowOps || !allowAllRunOp))
+		return TRUE;
 	return raSetForegroundWindow(hWnd);
 }
 
@@ -239,6 +244,13 @@ DWORD WINAPI hkSetClassLongW(HWND hWnd, int nIndex, LONG dwNewLong)
 HWND WINAPI hkGetForegroundWindow(VOID)
 {
 	VTraceHook(L"hkGetForegroundWindow");
+	// 与 SetForegroundWindow 保持一致：保护广播窗口时让极域认为没有前台窗口，
+	// 避免它发现“广播窗口不在前台”后反复激活/闪烁任务栏。
+	if (loaded && (blockWindowOps || !allowAllRunOp))
+	{
+		VRecordHook(L"GetForegroundWindow", L"");
+		return NULL;
+	}
 	if (allowAllRunOp) return faGetForegroundWindow();
 	VRecordHook(L"GetForegroundWindow", L"");
 	return NULL;

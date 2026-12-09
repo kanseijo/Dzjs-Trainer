@@ -1,0 +1,62 @@
+name: Build DzjsTrainerHooks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'DzjsTrainerHooks/**'
+      - '.github/workflows/build-hooks.yml'
+
+jobs:
+  build:
+    name: Build hooks (${{ matrix.platform }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86
+            project_platform: Win32
+          - platform: x64
+            project_platform: x64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build DzjsTrainerHooks
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:GITHUB_WORKSPACE "artifacts\${{ matrix.platform }}"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          msbuild "DzjsTrainer.sln" `
+            /m `
+            /t:DzjsTrainerHooks `
+            /p:Configuration=Release `
+            /p:Platform=${{ matrix.platform }} `
+            /p:OutDir="$outDir\" `
+            /v:minimal
+
+      - name: Rename x64 DLL
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:GITHUB_WORKSPACE "artifacts\x64\DzjsTrainerHooks.dll"
+          $dst = Join-Path $env:GITHUB_WORKSPACE "artifacts\x64\DzjsTrainerHooks64.dll"
+          if (Test-Path $src) {
+            Move-Item -Force $src $dst
+          } else {
+            Write-Error "x64 DLL not found: $src"
+            exit 1
+          }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DzjsTrainerHooks-${{ matrix.platform }}
+          path: artifacts/${{ matrix.platform }}/*.dll
+          if-no-files-found: error
