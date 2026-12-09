@@ -92,7 +92,7 @@ jobs:
           public static class ResUpdater {
             [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
             public static extern IntPtr BeginUpdateResource(string pFileName, bool bDeleteExistingResources);
-            [DllImport("kernel32.dll", SetLastError=true)]
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
             public static extern bool UpdateResource(IntPtr hUpdate, IntPtr lpType, IntPtr lpName, ushort wLanguage, byte[] lpData, uint cbData);
             [DllImport("kernel32.dll", SetLastError=true)]
             public static extern bool EndUpdateResource(IntPtr hUpdate, bool fDiscard);
