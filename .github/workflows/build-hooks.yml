@@ -60,3 +60,75 @@ jobs:
           name: DzjsTrainerHooks-${{ matrix.platform }}
           path: artifacts/${{ matrix.platform }}/*.dll
           if-no-files-found: error
+
+  patch-release:
+    name: Patch release exe with new hooks
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Download built hooks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: DzjsTrainerHooks-*
+          merge-multiple: true
+          path: artifacts
+
+      - name: Download official release
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:GITHUB_WORKSPACE "release.zip"
+          Invoke-WebRequest -Uri "https://github.com/yunsjxh/Dzjs-Trainer/releases/download/v1.0.8/DzjsTrainer-v1.0.8-win32.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "release" -Force
+          $exe = Get-ChildItem "release" -Recurse -Filter "DzjsTrainer.exe" | Select-Object -First 1
+          if (-not $exe) { throw "DzjsTrainer.exe not found in release zip" }
+          Copy-Item $exe.FullName "release\DzjsTrainer-patched.exe" -Force
+
+      - name: Replace embedded hook resources
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class ResUpdater {
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+            public static extern IntPtr BeginUpdateResource(string pFileName, bool bDeleteExistingResources);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            public static extern bool UpdateResource(IntPtr hUpdate, IntPtr lpType, IntPtr lpName, ushort wLanguage, byte[] lpData, uint cbData);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            public static extern bool EndUpdateResource(IntPtr hUpdate, bool fDiscard);
+          }
+          "@
+          $exe = Join-Path $env:GITHUB_WORKSPACE "release\DzjsTrainer-patched.exe"
+          $type = [System.Runtime.InteropServices.Marshal]::StringToHGlobalUni("BIN")
+          $h = [ResUpdater]::BeginUpdateResource($exe, $false)
+          if ($h -eq [IntPtr]::Zero) { throw "BeginUpdateResource failed: $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+          try {
+            $x86 = Join-Path $env:GITHUB_WORKSPACE "artifacts\DzjsTrainerHooks.dll"
+            $b86 = [System.IO.File]::ReadAllBytes($x86)
+            if (-not [ResUpdater]::UpdateResource($h, $type, [IntPtr]131, 0, $b86, [uint32]$b86.Length)) {
+              throw "UpdateResource 131 failed: $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+            }
+            $x64 = Join-Path $env:GITHUB_WORKSPACE "artifacts\DzjsTrainerHooks64.dll"
+            if (Test-Path $x64) {
+              $b64 = [System.IO.File]::ReadAllBytes($x64)
+              if (-not [ResUpdater]::UpdateResource($h, $type, [IntPtr]136, 0, $b64, [uint32]$b64.Length)) {
+                throw "UpdateResource 136 failed: $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+              }
+            }
+            if (-not [ResUpdater]::EndUpdateResource($h, $false)) {
+              throw "EndUpdateResource failed: $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+            }
+          } finally {
+            [System.Runtime.InteropServices.Marshal]::FreeHGlobal($type)
+          }
+          Get-Item $exe | Select-Object FullName, Length
+
+      - name: Upload patched release
+        uses: actions/upload-artifact@v4
+        with:
+          name: DzjsTrainer-patched-v1.0.8
+          path: |
+            release/DzjsTrainer-patched.exe
+            artifacts/DzjsTrainerHooks.dll
+            artifacts/DzjsTrainerHooks64.dll
+          if-no-files-found: error
