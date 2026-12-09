@@ -83,6 +83,18 @@ jobs:
           if (-not $exe) { throw "DzjsTrainer.exe not found in release zip" }
           Copy-Item $exe.FullName "release\DzjsTrainer-patched.exe" -Force
 
+          # The official exe is UPX-compressed. Updating resources in a UPX image
+          # makes the UPX stub's internal block sizes inconsistent, so unpack it
+          # first and ship an uncompressed exe. Resources are not compressed anyway.
+          $upxZip = Join-Path $env:GITHUB_WORKSPACE "upx.zip"
+          Invoke-WebRequest -Uri "https://github.com/upx/upx/releases/download/v5.0.0/upx-5.0.0-win64.zip" -OutFile $upxZip
+          Expand-Archive -Path $upxZip -DestinationPath "upx" -Force
+          $upx = Get-ChildItem "upx" -Recurse -Filter "upx.exe" | Select-Object -First 1
+          if (-not $upx) { throw "upx.exe not found" }
+          & $upx.FullName -d "release\DzjsTrainer-patched.exe"
+          if ($LASTEXITCODE -ne 0) { throw "UPX decompression failed: $LASTEXITCODE" }
+          Get-Item "release\DzjsTrainer-patched.exe" | Select-Object FullName, Length
+
       - name: Replace embedded hook resources
         shell: pwsh
         run: |
